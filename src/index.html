@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiMo DeFi Protocol Scanner Engine</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #06060a; color: #e0e0e0; }
+
+        header { padding: 16px 20px; background: #0a0a12; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        header h1 { font-size: 1.3em; background: linear-gradient(135deg, #00d4aa, #60a5fa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .status-bar { display: flex; gap: 12px; font-size: 0.78em; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+        .dot-green { background: #00d4aa; }
+        .dot-yellow { background: #facc15; }
+        .dot-red { background: #ff5050; }
+        .dot-gray { background: #555; }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 16px; }
+
+        /* Tabs */
+        .tabs { display: flex; gap: 4px; margin-bottom: 16px; background: #0a0a12; border-radius: 10px; padding: 4px; border: 1px solid #1a1a2e; overflow-x: auto; }
+        .tab { padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 0.85em; color: #888; white-space: nowrap; transition: all 0.2s; user-select: none; }
+        .tab.active { background: #1a1a2e; color: #00d4aa; font-weight: 600; }
+        .tab:hover:not(.active) { color: #ccc; }
+
+        .panel { display: none; }
+        .panel.active { display: block; }
+
+        /* Stats cards */
+        .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .stat-card { background: #0a0a12; border: 1px solid #1a1a2e; border-radius: 10px; padding: 16px; }
+        .stat-card .label { font-size: 0.78em; color: #666; text-transform: uppercase; }
+        .stat-card .value { font-size: 1.6em; font-weight: 700; margin-top: 4px; }
+        .stat-card .sub { font-size: 0.82em; color: #888; margin-top: 2px; }
+        .green { color: #00d4aa; }
+        .yellow { color: #facc15; }
+        .red { color: #ff5050; }
+        .blue { color: #60a5fa; }
+
+        /* Protocol table */
+        .table-container { overflow-x: auto; background: #0a0a12; border-radius: 10px; border: 1px solid #1a1a2e; }
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; padding: 10px 12px; color: #666; font-size: 0.78em; text-transform: uppercase; border-bottom: 1px solid #1a1a2e; position: sticky; top: 0; background: #0a0a12; }
+        td { padding: 10px 12px; border-bottom: 1px solid #0f0f18; font-size: 0.88em; }
+        tr:hover { background: rgba(0, 212, 170, 0.03); }
+        .chain-tags { display: flex; gap: 3px; flex-wrap: wrap; }
+        .chain-tag { padding: 1px 6px; background: rgba(96, 165, 250, 0.1); border-radius: 4px; font-size: 0.72em; color: #60a5fa; }
+        .grade { display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 6px; font-weight: 700; font-size: 0.82em; }
+        .grade-A { background: rgba(0,212,170,0.15); color: #00d4aa; }
+        .grade-B { background: rgba(96,165,250,0.15); color: #60a5fa; }
+        .grade-C { background: rgba(250,204,21,0.15); color: #facc15; }
+        .grade-D { background: rgba(255,107,53,0.15); color: #ff6b35; }
+        .grade-F { background: rgba(255,80,80,0.15); color: #ff5050; }
+
+        /* Alerts */
+        .alert-item { padding: 12px 16px; border-radius: 8px; margin-bottom: 8px; border-left: 3px solid; font-size: 0.88em; background: #0a0a12; }
+        .alert-critical { border-color: #ff5050; }
+        .alert-warning { border-color: #facc15; }
+        .alert-info { border-color: #60a5fa; }
+        .alert-time { font-size: 0.75em; color: #555; }
+        .alert-protocol { font-weight: 600; margin-right: 6px; }
+
+        /* Trend signal badges */
+        .signal { padding: 2px 8px; border-radius: 4px; font-size: 0.75em; font-weight: 600; }
+        .signal-critical_drop { background: rgba(255,80,80,0.15); color: #ff5050; }
+        .signal-warning_drop { background: rgba(255,107,53,0.15); color: #ff6b35; }
+        .signal-surge { background: rgba(0,212,170,0.15); color: #00d4aa; }
+        .signal-growth { background: rgba(96,165,250,0.15); color: #60a5fa; }
+        .signal-neutral { background: rgba(136,136,136,0.1); color: #888; }
+        .signal-rapid_decline { background: rgba(255,80,80,0.2); color: #ff5050; }
+        .signal-rapid_growth { background: rgba(0,212,170,0.2); color: #00d4aa; }
+
+        /* Yield table */
+        .apy-high { color: #00d4aa; font-weight: 600; }
+        .apy-sus { color: #facc15; }
+        .apy-extreme { color: #ff5050; }
+
+        /* Event log */
+        .event-log { background: #0a0a12; border: 1px solid #1a1a2e; border-radius: 10px; padding: 12px; max-height: 300px; overflow-y: auto; font-family: monospace; font-size: 0.82em; }
+        .event-item { padding: 4px 0; border-bottom: 1px solid #0f0f18; color: #888; }
+        .event-item .ev-time { color: #555; margin-right: 8px; }
+        .event-item .ev-type { color: #00d4aa; margin-right: 8px; }
+
+        /* Governance */
+        .gov-card { background: #0a0a12; border: 1px solid #1a1a2e; border-radius: 10px; padding: 16px; margin-bottom: 10px; }
+        .gov-card h3 { font-size: 0.95em; color: #60a5fa; margin-bottom: 4px; }
+        .gov-card .gov-meta { font-size: 0.82em; color: #666; margin-bottom: 8px; }
+        .gov-card .gov-votes { display: flex; gap: 20px; font-size: 0.85em; }
+        .vote-bar { height: 6px; border-radius: 3px; background: #1a1a2e; margin-top: 4px; overflow: hidden; }
+        .vote-fill { height: 100%; border-radius: 3px; }
+
+        footer { text-align: center; padding: 20px; color: #333; font-size: 0.78em; }
+
+        @media (max-width: 600px) {
+            .container { padding: 10px; }
+            header h1 { font-size: 1.1em; }
+            .stats-row { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>MiMo DeFi Protocol Scanner Engine</h1>
+        <div class="status-bar">
+            <span><span class="status-dot dot-gray" id="wsDot"></span> <span id="wsStatus">Connecting...</span></span>
+            <span id="lastUpdate" style="color:#555"></span>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="tabs">
+            <div class="tab active" onclick="showTab('overview')">Overview</div>
+            <div class="tab" onclick="showTab('protocols')">Protocols</div>
+            <div class="tab" onclick="showTab('yields')">Yield Pools</div>
+            <div class="tab" onclick="showTab('trends')">Trends</div>
+            <div class="tab" onclick="showTab('alerts')">Alerts</div>
+            <div class="tab" onclick="showTab('governance')">Governance</div>
+            <div class="tab" onclick="showTab('events')">Event Log</div>
+        </div>
+
+        <!-- OVERVIEW -->
+        <div id="panelOverview" class="panel active">
+            <div class="stats-row" id="statsRow">
+                <div class="stat-card"><div class="label">Total TVL Tracked</div><div class="value green" id="statTvl">-</div><div class="sub" id="statProtocols">- protocols</div></div>
+                <div class="stat-card"><div class="label">Active Alerts</div><div class="value yellow" id="statAlerts">-</div><div class="sub" id="statAlertSub">-</div></div>
+                <div class="stat-card"><div class="label">Yield Pools</div><div class="value blue" id="statYields">-</div><div class="sub" id="statYieldSub">-</div></div>
+                <div class="stat-card"><div class="label">Engine Cycles</div><div class="value" id="statCycles">0</div><div class="sub" id="statCycleSub">-</div></div>
+            </div>
+            <h3 style="color:#666;font-size:0.85em;margin-bottom:10px">Top Protocols by TVL</h3>
+            <div id="overviewTable"></div>
+        </div>
+
+        <!-- PROTOCOLS -->
+        <div id="panelProtocols" class="panel">
+            <div style="margin-bottom:12px"><input type="text" id="protoSearch" placeholder="Search protocols..." oninput="filterProtocols()" style="width:100%;padding:10px;background:#0a0a12;border:1px solid #1a1a2e;border-radius:8px;color:#e0e0e0;font-size:0.9em;outline:none"></div>
+            <div id="protocolsTable"></div>
+        </div>
+
+        <!-- YIELDS -->
+        <div id="panelYields" class="panel">
+            <div id="yieldsTable"></div>
+        </div>
+
+        <!-- TRENDS -->
+        <div id="panelTrends" class="panel">
+            <div id="trendsList"></div>
+        </div>
+
+        <!-- ALERTS -->
+        <div id="panelAlerts" class="panel">
+            <div id="alertsList"></div>
+        </div>
+
+        <!-- GOVERNANCE -->
+        <div id="panelGovernance" class="panel">
+            <div id="govList"></div>
+        </div>
+
+        <!-- EVENTS -->
+        <div id="panelEvents" class="panel">
+            <div class="event-log" id="eventLog"></div>
+        </div>
+    </div>
+
+    <footer>MiMo DeFi Protocol Scanner Engine | Real-time data from DeFiLlama</footer>
+
+    <script>
+        // State
+        let protocols = [], yields = [], trends = [], alerts = [], governance = [];
+        let engineCycles = 0, ws = null;
+        const events = [];
+
+        // WebSocket
+        function connectWS() {
+            const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+            ws = new WebSocket(`${proto}://${location.host}/ws`);
+            ws.onopen = () => {
+                document.getElementById('wsDot').className = 'status-dot dot-green';
+                document.getElementById('wsStatus').textContent = 'Live';
+                addEvent('system', 'WebSocket connected');
+            };
+            ws.onclose = () => {
+                document.getElementById('wsDot').className = 'status-dot dot-red';
+                document.getElementById('wsStatus').textContent = 'Disconnected';
+                addEvent('system', 'WebSocket disconnected — reconnecting...');
+                setTimeout(connectWS, 3000);
+            };
+            ws.onmessage = (e) => {
+                const msg = JSON.parse(e.data);
+                handleWSMessage(msg);
+            };
+        }
+
+        function handleWSMessage(msg) {
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+            if (msg.type === 'tvl_update') {
+                addEvent('tvl', `Collected ${msg.count} protocols`);
+                loadDashboard();
+            } else if (msg.type === 'yield_update') {
+                addEvent('yield', `Collected ${msg.count} pools`);
+                loadYields();
+            } else if (msg.type === 'analysis_update') {
+                engineCycles++;
+                document.getElementById('statCycles').textContent = engineCycles;
+                addEvent('engine', `Analysis: ${msg.risk_count} risks, ${msg.alert_count} alerts`);
+                loadAll();
+            } else if (msg.type === 'governance_update') {
+                addEvent('governance', `Collected ${msg.count} proposals`);
+                loadGovernance();
+            } else if (msg.type === 'error') {
+                addEvent('error', `${msg.module}: ${msg.error}`);
+            }
+        }
+
+        function addEvent(type, text) {
+            const now = new Date().toLocaleTimeString();
+            events.unshift({time: now, type, text});
+            if (events.length > 200) events.pop();
+            const log = document.getElementById('eventLog');
+            log.innerHTML = events.map(e =>
+                `<div class="event-item"><span class="ev-time">${e.time}</span><span class="ev-type">[${e.type}]</span>${escapeHtml(e.text)}</div>`
+            ).join('');
+        }
+
+        // Data loading
+        async function loadDashboard() {
+            try {
+                const r = await fetch('/api/dashboard');
+                const d = await r.json();
+                protocols = d.protocols || [];
+                renderOverview();
+            } catch(e) {}
+        }
+
+        async function loadYields() {
+            try {
+                const r = await fetch('/api/yields');
+                const d = await r.json();
+                yields = d.pools || [];
+                renderYields();
+            } catch(e) {}
+        }
+
+        async function loadTrends() {
+            try {
+                const r = await fetch('/api/trends');
+                const d = await r.json();
+                trends = d.trends || [];
+                renderTrends();
+            } catch(e) {}
+        }
+
+        async function loadAlerts() {
+            try {
+                const r = await fetch('/api/alerts');
+                const d = await r.json();
+                alerts = d.alerts || [];
+                renderAlerts();
+            } catch(e) {}
+        }
+
+        async function loadGovernance() {
+            try {
+                const r = await fetch('/api/governance');
+                const d = await r.json();
+                governance = d.proposals || [];
+                renderGovernance();
+            } catch(e) {}
+        }
+
+        function loadAll() {
+            loadDashboard(); loadYields(); loadTrends(); loadAlerts(); loadGovernance();
+        }
+
+        // Rendering
+        function renderOverview() {
+            const totalTvl = protocols.reduce((s, p) => s + (p.tvl || 0), 0);
+            document.getElementById('statTvl').textContent = '$' + (totalTvl / 1e9).toFixed(2) + 'B';
+            document.getElementById('statProtocols').textContent = protocols.length + ' protocols';
+            document.getElementById('statAlerts').textContent = alerts.length;
+            const critical = alerts.filter(a => a.level === 'critical').length;
+            document.getElementById('statAlertSub').textContent = critical + ' critical';
+            document.getElementById('statYields').textContent = yields.length;
+            const avgApy = yields.length > 0 ? (yields.reduce((s, y) => s + (y.apy || 0), 0) / yields.length) : 0;
+            document.getElementById('statYieldSub').textContent = 'Avg APY: ' + avgApy.toFixed(1) + '%';
+
+            // Top 10 table
+            const top = protocols.slice(0, 10);
+            document.getElementById('overviewTable').innerHTML = renderProtocolTable(top);
+            document.getElementById('protocolsTable').innerHTML = renderProtocolTable(protocols);
+        }
+
+        function renderProtocolTable(list) {
+            return `<div class="table-container"><table>
+                <thead><tr><th>#</th><th>Protocol</th><th>TVL</th><th>24h</th><th>Category</th><th>Risk</th></tr></thead>
+                <tbody>${list.map((p, i) => {
+                    const tvlStr = p.tvl > 1e9 ? '$' + (p.tvl/1e9).toFixed(2) + 'B' : p.tvl > 1e6 ? '$' + (p.tvl/1e6).toFixed(1) + 'M' : '$' + (p.tvl/1e3).toFixed(0) + 'K';
+                    const change = p.tvl_change_pct || 0;
+                    const changeClass = change > 0 ? 'green' : change < 0 ? 'red' : '';
+                    const changeStr = change > 0 ? '+' + change.toFixed(1) + '%' : change.toFixed(1) + '%';
+                    return `<tr>
+                        <td>${i+1}</td>
+                        <td><strong>${escapeHtml(p.name)}</strong><br><span style="font-size:0.75em;color:#555">${p.slug}</span></td>
+                        <td>${tvlStr}</td>
+                        <td class="${changeClass}">${changeStr}</td>
+                        <td style="font-size:0.82em;color:#888">${escapeHtml(p.category||'')}</td>
+                        <td><span class="grade grade-${p.risk_grade||'C'}">${p.risk_grade||'C'}</span> <span style="font-size:0.78em;color:#666">${(p.risk_score||50).toFixed(0)}</span></td>
+                    </tr>`;
+                }).join('')}</tbody></table></div>`;
+        }
+
+        function renderYields() {
+            document.getElementById('yieldsTable').innerHTML = `<div class="table-container"><table>
+                <thead><tr><th>Pool</th><th>Chain</th><th>TVL</th><th>APY</th><th>Base</th><th>Reward</th><th>IL</th><th>Stable</th></tr></thead>
+                <tbody>${yields.slice(0, 50).map(y => {
+                    const apyClass = y.apy > 100 ? 'apy-extreme' : y.apy > 50 ? 'apy-sus' : 'apy-high';
+                    return `<tr>
+                        <td><strong>${escapeHtml(y.symbol||'')}</strong><br><span style="font-size:0.75em;color:#555">${escapeHtml(y.project||'')}</span></td>
+                        <td style="font-size:0.82em">${escapeHtml(y.chain||'')}</td>
+                        <td>$${(y.tvl_usd/1e6).toFixed(1)}M</td>
+                        <td class="${apyClass}">${(y.apy||0).toFixed(2)}%</td>
+                        <td>${(y.apy_base||0).toFixed(2)}%</td>
+                        <td>${(y.apy_reward||0).toFixed(2)}%</td>
+                        <td>${y.il_risk === 'yes' ? '<span class="red">Yes</span>' : 'No'}</td>
+                        <td>${y.stable_coin ? '<span class="green">Yes</span>' : 'No'}</td>
+                    </tr>`;
+                }).join('')}</tbody></table></div>`;
+        }
+
+        function renderTrends() {
+            const sorted = [...trends].sort((a,b) => Math.abs(b.change_24h) - Math.abs(a.change_24h));
+            document.getElementById('trendsList').innerHTML = sorted.slice(0, 30).map(t => {
+                const tvlStr = t.tvl > 1e9 ? '$' + (t.tvl/1e9).toFixed(2) + 'B' : '$' + (t.tvl/1e6).toFixed(1) + 'M';
+                return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #0f0f18">
+                    <div>
+                        <strong>${escapeHtml(t.name)}</strong>
+                        <span style="font-size:0.82em;color:#666;margin-left:8px">${tvlStr}</span>
+                    </div>
+                    <div style="display:flex;gap:10px;align-items:center">
+                        <span class="signal signal-${t.signal}">${t.signal.replace('_',' ')}</span>
+                        <span class="${t.change_24h > 0 ? 'green' : 'red'}" style="font-size:0.88em;min-width:60px;text-align:right">${t.change_24h > 0 ? '+' : ''}${t.change_24h}%</span>
+                        <span style="font-size:0.78em;color:#555;min-width:50px;text-align:right">${t.change_1h > 0 ? '+' : ''}${t.change_1h}% 1h</span>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderAlerts() {
+            if (alerts.length === 0) {
+                document.getElementById('alertsList').innerHTML = '<p style="color:#666;text-align:center;padding:30px">No alerts — all protocols healthy</p>';
+                return;
+            }
+            document.getElementById('alertsList').innerHTML = alerts.map(a =>
+                `<div class="alert-item alert-${a.level}">
+                    <span class="alert-protocol">${escapeHtml(a.protocol||'')}</span>
+                    ${escapeHtml(a.message)}
+                    <div class="alert-time">${a.created_at ? new Date(a.created_at).toLocaleString() : ''}</div>
+                </div>`
+            ).join('');
+        }
+
+        function renderGovernance() {
+            if (governance.length === 0) {
+                document.getElementById('govList').innerHTML = '<p style="color:#666;text-align:center;padding:30px">No governance proposals</p>';
+                return;
+            }
+            document.getElementById('govList').innerHTML = governance.map(g => {
+                const total = (g.votes_for || 0) + (g.votes_against || 0);
+                const forPct = total > 0 ? ((g.votes_for || 0) / total * 100) : 0;
+                return `<div class="gov-card">
+                    <h3>${escapeHtml(g.title)}</h3>
+                    <div class="gov-meta">${escapeHtml(g.protocol)} • ${g.status} • ${g.end_date ? new Date(g.end_date).toLocaleDateString() : ''}</div>
+                    <div class="gov-votes">
+                        <div style="flex:1">For: ${forPct.toFixed(0)}%<div class="vote-bar"><div class="vote-fill" style="width:${forPct}%;background:#00d4aa"></div></div></div>
+                        <div style="flex:1">Against: ${(100-forPct).toFixed(0)}%<div class="vote-bar"><div class="vote-fill" style="width:${100-forPct}%;background:#ff5050"></div></div></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function filterProtocols() {
+            const q = document.getElementById('protoSearch').value.toLowerCase();
+            const filtered = protocols.filter(p => p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q) || (p.category||'').toLowerCase().includes(q));
+            document.getElementById('protocolsTable').innerHTML = renderProtocolTable(filtered);
+        }
+
+        // Tabs
+        function showTab(name) {
+            document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            const panelId = 'panel' + name.charAt(0).toUpperCase() + name.slice(1);
+            document.getElementById(panelId).classList.add('active');
+            document.querySelector(`.tab[onclick="showTab('${name}')"]`).classList.add('active');
+        }
+
+        function escapeHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+        // Init
+        connectWS();
+        loadAll();
+    </script>
+</body>
+</html>
